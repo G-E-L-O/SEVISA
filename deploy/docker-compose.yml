@@ -1,0 +1,98 @@
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.0
+    container_name: sevisa-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.0
+    container_name: sevisa-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      # Estas líneas aseguran que Kafka no intente usar el modo nuevo (KRaft) y se quede con Zookeeper
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: sevisa-postgres
+    environment:
+      POSTGRES_USER: sevisa
+      POSTGRES_PASSWORD: sevisapassword
+      POSTGRES_DB: sevisa_audit
+    ports:
+      - "5433:5432"
+
+  auth-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE_NAME: auth
+    container_name: sevisa-auth
+
+  vote-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE_NAME: vote
+    container_name: sevisa-vote
+    depends_on:
+      - kafka
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      AUTH_SVC_ADDR: auth-service:50051
+
+  audit-service:
+    build:
+      context: ../backend
+      args:
+        SERVICE_NAME: audit
+    container_name: sevisa-audit
+    depends_on:
+      - kafka
+      - postgres
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      DB_URL: postgres://sevisa:sevisapassword@postgres:5432/sevisa_audit?sslmode=disable
+
+  api-gateway:
+    build:
+      context: ../backend
+      args:
+        SERVICE_NAME: gateway
+    container_name: sevisa-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth-service
+      - vote-service
+      - audit-service
+    environment:
+      AUTH_SVC_ADDR: auth-service:50051
+      VOTE_SVC_ADDR: vote-service:50052
+      AUDIT_SVC_ADDR: audit-service:50053
+
+  web-ui:
+    image: nginx:alpine
+    container_name: sevisa-web
+    ports:
+      - "8001:80"
+      - "8002:81"
+    volumes:
+      - ../frontend/kiosk/index.html:/usr/share/nginx/html/index.html:ro
+      - ../frontend/dashboard/index.html:/usr/share/nginx/html/dashboard.html:ro
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  sevisa-db-data:
+  sevisa-kafka-data:

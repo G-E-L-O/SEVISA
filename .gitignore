@@ -1,0 +1,19 @@
+# Ignorar carpetas de tareas e informes
+tareas/
+proyectos/
+
+# Ignorar dependencias
+node_modules/
+__pycache__/
+*.pyc
+
+# Ignorar variables de entorno
+.env
+
+# Ignorar archivos generados de Flutter/Dart
+.dart_tool/
+build/
+.pub-cache/
+.pub/
+.flutter-plugins
+.flutter-plugins-dependencies

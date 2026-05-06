@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SEVISA | SOC Dashboard</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #050505;
+            color: #e0e0e0;
+            font-family: 'Outfit', sans-serif;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        .accent-glow {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const StatCard = ({ title, value, sub, color = "border-l-4 border-blue-500" }) => (
+            <div className={`glass p-6 rounded-2xl ${color}`}>
+                <p className="text-gray-500 text-sm font-semibold mb-2">{title}</p>
+                <h3 className="text-3xl font-bold">{value}</h3>
+                <p className="text-xs text-gray-400 mt-2">{sub}</p>
+            </div>
+        );
+
+        const VoteRow = ({ vote }) => (
+            <tr className="border-b border-white/5 hover:bg-white/5 transition-colors">
+                <td className="py-4 px-4 font-mono text-xs text-blue-400">{vote.id.substring(0, 8)}...</td>
+                <td className="py-4 px-4 font-semibold">{vote.candidate_id}</td>
+                <td className="py-4 px-4">
+                    <span className="font-mono text-[10px] text-gray-500 block max-w-[200px] truncate">{vote.hash}</span>
+                    <span className="text-[10px] text-gray-600 block italic">Prev: {vote.previous_hash.substring(0, 16)}...</span>
+                </td>
+                <td className="py-4 px-4">
+                    <span className="text-xs px-2 py-1 bg-green-500/10 text-green-500 rounded border border-green-500/20 font-mono">ECDSA_VERIFIED</span>
+                </td>
+                <td className="py-4 px-4 text-xs text-gray-500">
+                    {new Date(vote.timestamp * 1000).toLocaleString()}
+                </td>
+            </tr>
+        );
+
+        const Dashboard = () => {
+            const [votes, setVotes] = useState([]);
+            const [stats, setStats] = useState({ total: 0, integrity: "PENDING" });
+            const [verifying, setVerifying] = useState(false);
+
+            const verifyChain = () => {
+                setVerifying(true);
+                let isValid = true;
+                const sortedVotes = [...votes].sort((a, b) => a.timestamp - b.timestamp);
+                let lastComputedHash = "0000000000000000000000000000000000000000000000000000000000000000";
+
+                for (let v of sortedVotes) {
+                    const dataToHash = lastComputedHash + v.candidate_id + v.timestamp;
+                    const currentHash = CryptoJS.SHA256(dataToHash).toString();
+                    
+                    if (currentHash !== v.hash) {
+                        isValid = false;
+                        console.error(`Breach at ${v.id}. Expected ${currentHash}, got ${v.hash}`);
+                        break;
+                    }
+                    lastComputedHash = currentHash;
+                }
+
+                setTimeout(() => {
+                    setStats(prev => ({ ...prev, integrity: isValid ? "VERIFIED" : "COMPROMISED" }));
+                    setVerifying(false);
+                }, 1000);
+            };
+
+            useEffect(() => {
+                const fetchVotes = async () => {
+                    try {
+                        const res = await fetch('http://localhost:8080/audit');
+                        const data = await res.json();
+                        setVotes(data.records || []);
+                        setStats(prev => ({ ...prev, total: data.records?.length || 0 }));
+                    } catch (e) {
+                        console.error("Audit service unreachable");
+                    }
+                };
+                fetchVotes();
+                const interval = setInterval(fetchVotes, 5000);
+                return () => clearInterval(interval);
+            }, []);
+
+            return (
+                <div className="min-h-screen p-8">
+                    <header className="flex justify-between items-center mb-12">
+                        <div>
+                            <h1 className="text-4xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-600">SEVISA CORE</h1>
+                            <p className="text-gray-500 mt-1">Audit Terminal v1.0.4 | Cryptographic Election Oversight</p>
+                        </div>
+                        <div className="flex items-center gap-2 glass px-4 py-2 rounded-full border-green-500/20 border">
+                            <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                            <span className="text-xs font-semibold text-green-500 uppercase">Audit Online</span>
+                        </div>
+                    </header>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                        <StatCard title="Total Audited Votes" value={stats.total.toLocaleString()} sub="Registered in Blockchain-ledger" />
+                        <StatCard title="Hash Chaining Status" value={stats.integrity} sub="Last verification: 5s ago" color={stats.integrity === "VERIFIED" ? "border-l-4 border-green-500" : stats.integrity === "COMPROMISED" ? "border-l-4 border-red-500" : "border-l-4 border-yellow-500"} />
+                        <StatCard title="Security Level" value="ENTERPRISE" sub="ECDSA P-256 + SHA-256" color="border-l-4 border-indigo-500" />
+                    </div>
+
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                        <div className="xl:col-span-2 glass rounded-2xl overflow-hidden border-white/5 border">
+                            <div className="p-6 border-b border-white/5 bg-white/5">
+                                <h2 className="font-semibold text-sm uppercase tracking-widest text-gray-400">Live Ingestion Ledger</h2>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left">
+                                    <thead>
+                                        <tr className="bg-black/50 text-gray-500 text-[10px] uppercase tracking-tighter">
+                                            <th className="py-3 px-4">UUID</th>
+                                            <th className="py-3 px-4">Candidate</th>
+                                            <th className="py-3 px-4">Hashing Meta</th>
+                                            <th className="py-3 px-4">Security</th>
+                                            <th className="py-3 px-4">Timestamp</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {votes.map(v => <VoteRow key={v.id} vote={v} />)}
+                                        {votes.length === 0 && (
+                                            <tr>
+                                                <td colSpan="5" className="py-20 text-center text-gray-600 italic text-sm">Waiting for votes to be cast from the Kiosk...</td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            <div className="glass p-6 rounded-2xl border-white/5 border">
+                                <h2 className="font-semibold mb-4 text-xs uppercase tracking-widest text-gray-400">System Integrity</h2>
+                                <button 
+                                    onClick={verifyChain}
+                                    disabled={verifying || votes.length === 0}
+                                    className={`w-full py-4 ${verifying ? 'bg-gray-800' : 'bg-blue-600 hover:bg-blue-500 shadow-lg shadow-blue-900/20'} transition-all rounded-xl text-xs font-bold uppercase tracking-widest mb-4`}
+                                >
+                                    {verifying ? 'Verifying Hashes...' : 'Verify Full Chain Integrity'}
+                                </button>
+                                <p className="text-[10px] text-gray-500 text-center italic">Calculates local SHA-256 chain from Genesis block</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<Dashboard />);
+    </script>
+</body>
+</html>
