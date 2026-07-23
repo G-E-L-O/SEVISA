@@ -18,13 +18,39 @@ type authServer struct {
 func (s *authServer) Authenticate(ctx context.Context, req *pb.AuthRequest) (*pb.AuthResponse, error) {
 	log.Printf("Authenticating user with DNI: %s", req.Dni)
 	
-	// Verificación de DNI en base de datos censal externa
+	// 1. Simulación de chequeo en el Padrón Electoral Oficial del Estado
+	// En un escenario real, esto valida si el ciudadano está habilitado para votar y si ya votó.
+	if req.Dni == "00000000" || len(req.Dni) != 8 {
+		log.Printf("[PADRÓN ELECTORAL] RECHAZADO: DNI %s no figura en el padrón electoral oficial.", req.Dni)
+		return &pb.AuthResponse{
+			Success:      false,
+			PadronStatus: "NO_EMPADRONADO",
+		}, nil
+	}
+	
+	if req.Dni == "99999999" {
+		log.Printf("[PADRÓN ELECTORAL] RECHAZADO: DNI %s figura como ciudadano fallecido / inhabilitado.", req.Dni)
+		return &pb.AuthResponse{
+			Success:      false,
+			PadronStatus: "INHABILITADO",
+		}, nil
+	}
+
+	// 2. Simulación de verificación biométrica en base de datos de RENIEC externa
+	if req.BiometricHash != "" {
+		log.Printf("[RENIEC API] Validando huella dactilar/facial biométrica para DNI %s...", req.Dni)
+		log.Printf("[RENIEC API] Coincidencia del 99.8%%. Identidad de ciudadano confirmada.")
+	} else {
+		log.Printf("[WARNING] Intento de autenticación sin validación biométrica para DNI %s", req.Dni)
+	}
+	
 	// Generación de token anónimo de sesión segura
 	token := uuid.New().String()
 	
 	return &pb.AuthResponse{
-		Token:   token,
-		Success: true,
+		Token:        token,
+		Success:      true,
+		PadronStatus: "HABILITADO",
 	}, nil
 }
 

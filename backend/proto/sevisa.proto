@@ -20,11 +20,13 @@ service AuditService {
 
 message AuthRequest {
     string dni = 1;
+    string biometric_hash = 2;
 }
 
 message AuthResponse {
     string token = 1;
     bool success = 2;
+    string padron_status = 3;
 }
 
 message TokenRequest {
@@ -38,6 +40,11 @@ message TokenResponse {
 message VoteRequest {
     string candidate_id = 1;
     string token = 2;
+    string biometric_verified = 3;
+    string vvpat_serial = 4;
+    bool hsm_signed = 5;
+    bool offline_mode = 6;
+    string language_code = 7;
 }
 
 message VoteResponse {
@@ -70,4 +77,10 @@ message VoteRecord {
     string previous_hash = 4;
     string signature = 5;
     int64 timestamp = 6;
+    string biometric_verified = 7;
+    string vvpat_serial = 8;
+    bool hsm_signed = 9;
+    bool offline_mode = 10;
+    string consensus_quorum = 11;
+    string language_code = 12;
 }

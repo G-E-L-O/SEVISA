@@ -40,8 +40,8 @@ func Verify(pubKey *ecdsa.PublicKey, data string, signature string) bool {
 }
 
 // CalculateHash computes SHA-256 hash for a vote block
-func CalculateHash(prevHash, candidateID, timestamp string) string {
-	record := prevHash + candidateID + timestamp
+func CalculateHash(prevHash, candidateID, timestamp, biometricVerified, vvpatSerial string, hsmSigned, offlineMode bool, languageCode, consensusQuorum string) string {
+	record := fmt.Sprintf("%s|%s|%s|%s|%s|%t|%t|%s|%s", prevHash, candidateID, timestamp, biometricVerified, vvpatSerial, hsmSigned, offlineMode, languageCode, consensusQuorum)
 	h := sha256.New()
 	h.Write([]byte(record))
 	return hex.EncodeToString(h.Sum(nil))

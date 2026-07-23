@@ -3,76 +3,257 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SEVISA | Kiosk de Votación</title>
+    <title>SEVISA | Kiosk de Votación Gubernamental</title>
     <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;900&display=swap" rel="stylesheet">
     <style>
-        body { background-color: #0a0a0a; color: #e0e0e0; font-family: 'Outfit', sans-serif; overflow: hidden; }
-        .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.05); }
-        .btn-primary { background: #3b82f6; transition: all 0.3s; }
-        .btn-primary:hover { background: #2563eb; transform: translateY(-2px); box-shadow: 0 10px 20px rgba(59, 130, 246, 0.3); }
+        body { background-color: #050505; color: #e0e0e0; font-family: 'Outfit', sans-serif; overflow: hidden; }
+        .glass { background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.05); }
+        .btn-primary { background: #2563eb; transition: all 0.3s; }
+        .btn-primary:hover { background: #1d4ed8; transform: translateY(-2px); box-shadow: 0 10px 20px rgba(37, 99, 235, 0.3); }
         .card-candidate { transition: all 0.3s; cursor: pointer; }
-        .card-candidate:hover { border-color: #3b82f6; background: rgba(59, 130, 246, 0.05); transform: scale(1.02); }
+        .card-candidate:hover { border-color: #2563eb; background: rgba(37, 99, 235, 0.04); transform: scale(1.02); }
+        
+        /* Animación Escáner Biométrico */
+        .scan-line {
+            height: 4px;
+            background: linear-gradient(to right, transparent, #3b82f6, transparent);
+            position: absolute;
+            width: 100%;
+            animation: scan 2s linear infinite;
+        }
+        @keyframes scan {
+            0% { top: 0%; }
+            50% { top: 100%; }
+            100% { top: 0%; }
+        }
+        
+        /* Animación VVPAT Impresora */
+        .ticket-animation {
+            animation: print-slide 4s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+        }
+        @keyframes print-slide {
+            0% { transform: translateY(-100%); opacity: 0; }
+            40% { transform: translateY(0); opacity: 1; }
+            80% { transform: translateY(0); opacity: 1; }
+            100% { transform: translateY(120%); opacity: 0; }
+        }
     </style>
 </head>
 <body>
     <div id="root"></div>
 
     <script type="text/babel">
-        const { useState } = React;
+        const { useState, useEffect } = React;
 
-        const AuthScreen = ({ onLogin }) => {
-            const [dni, setDni] = useState("");
-            const [loading, setLoading] = useState(false);
+        // Mapa de Traducciones para Inclusión Social
+        const TRANSLATIONS = {
+            es: {
+                title: "SEVISA",
+                subtitle: "Terminal de Votación Oficial de Confianza Cero",
+                dni_label: "Identificación Ciudadana",
+                dni_placeholder: "Ingrese su DNI",
+                btn_login: "INGRESAR AL SISTEMA",
+                btn_scan: "VERIFICACIÓN BIOMÉTRICA RENIEC",
+                scan_desc: "Coloque su rostro frente a la cámara o su huella en el lector óptico del Kiosko",
+                scan_progress: "Analizando características faciales...",
+                vote_title: "Seleccione su Candidato",
+                btn_confirm: "¿Confirmar Voto?",
+                confirm_desc: "Ha seleccionado la opción {name}. Esta transacción se firmará digitalmente en HSM y generará una constancia VVPAT.",
+                btn_confirm_action: "CONFIRMAR VOTO",
+                btn_cancel: "CANCELAR",
+                status_active: "SESIÓN SEGURA ACTIVA",
+                success_title: "VOTO ENCRIPTADO Y REGISTRADO",
+                success_desc: "Su sufragio ha sido cifrado por hardware en un chip HSM, transmitido de manera segura e incorporado al Ledger Electoral.",
+                success_offline_desc: "Su voto ha sido cifrado en el disco del kiosko. Se transmitirá automáticamente cuando se restaure la conexión.",
+                audit_code: "CÓDIGO DE AUDITORÍA DIGITAL",
+                btn_finish: "FINALIZAR SESIÓN",
+                vvpat_title: "CONSTANCIA FÍSICA VVPAT",
+                vvpat_desc: "VERIFIQUE DETRÁS DEL VIDRIO. NO RETIRE EL PAPEL. CAERÁ EN LA URNA AUTOMÁTICAMENTE."
+            },
+            qu: {
+                title: "SEVISA",
+                subtitle: "Zero Trust Tukuypaq Akuy Kiosko Oficial",
+                dni_label: "Llaqtaypa Reqsinakuynin",
+                dni_placeholder: "DNI Yupayta Qelqay",
+                btn_login: "SISTEMAMAN AYKUY",
+                btn_scan: "RENIEC BIOMÉTRICA ALLINCHAY",
+                scan_desc: "Uyaykita qaway kamara ñawpaqman icha ruk'anaykita churay",
+                scan_progress: "Uya reqsinakuyta allinchan...",
+                vote_title: "Akllay Akllakunaykita",
+                btn_confirm: "¿Akllayta Takyachinkichu?",
+                confirm_desc: "{name} akllarqanki. Kay rurayqa manam kutichiyta atikunchu, HSM nisqapim firmaqa kanqa.",
+                btn_confirm_action: "AKLLAYTA TAKYACHIY",
+                btn_cancel: "MANAM",
+                status_active: "ALLIN KAWSAY WAKICHISQA",
+                success_title: "VOTO ALLIN WAQAYCHASQA",
+                success_desc: "Votoykiqa HSM nisqapi waqaychasqa, allin transmitsqa hinaspa Ledger nisqaman churasqa.",
+                success_offline_desc: "Votoykiqa kiosko disqupim waqaychasqa kachkan. Conexión kapuptinmi rinqa.",
+                audit_code: "DIGITAL AUDITORÍA CÓDIGO",
+                btn_finish: "SESIONTA TUKUCHIY",
+                vvpat_title: "CONSTANCIA VVPAT",
+                vvpat_desc: "QAWAY QESPI QEPAQPI. AMA PAPELTA HORQOYCHU. URNAMANMI HICH'AKUNQA."
+            },
+            ay: {
+                title: "SEVISA",
+                subtitle: "Zero Trust Amtir Kiosko Oficial",
+                dni_label: "Markachir Jaqichaña",
+                dni_placeholder: "DNI Yupaña Q'illqaña",
+                btn_login: "SISTEMARU MANTAÑA",
+                btn_scan: "RENIEC BIOMÉTRICA UÑANCHAÑA",
+                scan_desc: "Uñkatama uñjay uñjiri ñawpaqan jan ukax lukanama churam",
+                scan_progress: "Uña uñanchawinak yatxati...",
+                vote_title: "Amtam Akllirinaka",
+                btn_confirm: "¿Amtäwima Iyawsätati?",
+                confirm_desc: "{name} akllta. Janiw kutt'ayañjamäkiti, HSM ch'amampiw q'illqantatäni.",
+                btn_confirm_action: "AMTÄWI IYAWSAÑA",
+                btn_cancel: "JANIW",
+                status_active: "ALLUXA MANTIRI LURATA",
+                success_title: "VOTO ALLUX WAQAYCHATA",
+                success_desc: "Votomaqa HSM q'illqantatäni, transimitirata ukatxa Ledger ch'amaru mantata.",
+                success_offline_desc: "Votomaqa kiosko disqunwa waqaychata. Conexión utjkani ukjaxa apayanätaniwa.",
+                audit_code: "DIGITAL AUDITORÍA KANASPA",
+                btn_finish: "SESIÓN TUKUYAÑA",
+                vvpat_title: "CONSTANCIA VVPAT",
+                vvpat_desc: "UÑJAM Q'ISPI QHIPAXAN. JAN PAPYEL APSUMTI. URNARUW JAQUQANASINI."
+            }
+        };
 
-            const handleLogin = async () => {
-                if (!dni) return;
-                setLoading(true);
-                try {
-                    const res = await fetch('http://localhost:8080/auth', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ dni })
+        const BiometricModal = ({ lang, onComplete, onCancel }) => {
+            const [progress, setProgress] = useState(0);
+            const t = TRANSLATIONS[lang];
+            
+            useEffect(() => {
+                const interval = setInterval(() => {
+                    setProgress(p => {
+                        if (p >= 100) {
+                            clearInterval(interval);
+                            setTimeout(onComplete, 500);
+                            return 100;
+                        }
+                        return p + 10;
                     });
-                    const data = await res.json();
-                    if (data.token) onLogin(data.token);
-                } catch (e) { alert("Error de conexión"); }
-                setLoading(false);
-            };
+                }, 150);
+                return () => clearInterval(interval);
+            }, []);
 
             return (
-                <div className="h-screen flex flex-col items-center justify-center p-6 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent">
-                    <div className="mb-12 text-center">
-                        <div className="text-blue-500 text-6xl mb-4 flex justify-center">🛡️</div>
-                        <h1 className="text-5xl font-black tracking-tighter mb-2">SEVISA</h1>
-                        <p className="text-gray-500 uppercase tracking-widest text-xs">Sistema de Votación Íntegra</p>
+                <div className="fixed inset-0 bg-black/90 backdrop-blur-md flex items-center justify-center p-6 z-50">
+                    <div className="glass p-8 rounded-3xl w-full max-w-md text-center relative overflow-hidden border border-blue-500/20">
+                        <div className="scan-line"></div>
+                        <div className="text-6xl mb-6 animate-pulse">👤</div>
+                        <h3 className="text-xl font-bold text-blue-400 mb-2">{t.btn_scan}</h3>
+                        <p className="text-xs text-gray-500 mb-6">{t.scan_desc}</p>
+                        
+                        <div className="w-full bg-white/5 h-2 rounded-full mb-4 overflow-hidden">
+                            <div className="bg-blue-500 h-full transition-all duration-150" style={{ width: `${progress}%` }}></div>
+                        </div>
+                        <p className="text-sm font-mono text-blue-300">{progress}% {t.scan_progress}</p>
                     </div>
-                    <div className="glass p-10 rounded-[2rem] w-full max-w-md">
-                        <h2 className="text-center font-bold text-blue-400 mb-8 uppercase tracking-widest text-sm">Identificación Civil</h2>
-                        <input 
-                            type="text" 
-                            placeholder="Ingrese su DNI"
-                            className="w-full bg-black/40 border border-white/10 rounded-xl p-4 text-center text-2xl font-bold mb-6 focus:outline-none focus:border-blue-500 transition-all"
-                            value={dni}
-                            onChange={(e) => setDni(e.target.value)}
-                        />
-                        <button 
-                            onClick={handleLogin}
-                            disabled={loading}
-                            className="w-full btn-primary p-5 rounded-xl font-bold text-lg flex justify-center items-center"
-                        >
-                            {loading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : "INGRESAR AL SISTEMA"}
-                        </button>
-                    </div>
-                    <p className="mt-12 text-white/20 text-[10px]">TERMINAL CERTIFICADA V2026.1 - GOVSEC</p>
                 </div>
             );
         };
 
-        const VotingScreen = ({ token, onVote }) => {
+        const AuthScreen = ({ lang, onLogin, isOnline }) => {
+            const [dni, setDni] = useState("");
+            const [showScan, setShowScan] = useState(false);
+            const [loading, setLoading] = useState(false);
+            const t = TRANSLATIONS[lang];
+
+            const startLogin = () => {
+                if (dni.length < 8) {
+                    alert(lang === "es" ? "Ingrese un DNI de 8 dígitos" : (lang === "qu" ? "DNI Yupayta allin qelqay" : "DNI alluxa q'illqaña"));
+                    return;
+                }
+                setShowScan(true);
+            };
+
+            const handleLogin = async () => {
+                setShowScan(false);
+                setLoading(true);
+                
+                const mockBiometricHash = "bio_sha256_" + Math.random().toString(36).substring(2);
+
+                if (!isOnline) {
+                    // Modo offline
+                    setTimeout(() => {
+                        if (dni === "00000000") {
+                            alert("🛑 [LOCAL PADRÓN] RECHAZADO: DNI no empadronado.");
+                            setLoading(false);
+                            return;
+                        }
+                        if (dni === "99999999") {
+                            alert("🛑 [LOCAL PADRÓN] RECHAZADO: Ciudadano fallecido / inhabilitado.");
+                            setLoading(false);
+                            return;
+                        }
+                        onLogin("offline_token_" + Math.random().toString(36).substring(2), mockBiometricHash);
+                        setLoading(false);
+                    }, 500);
+                    return;
+                }
+
+                try {
+                    const res = await fetch('http://localhost:8080/auth', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ dni, biometric_hash: mockBiometricHash })
+                    });
+                    const data = await res.json();
+                    
+                    if (data.success && data.token) {
+                        onLogin(data.token, mockBiometricHash);
+                    } else {
+                        if (data.padronStatus === "NO_EMPADRONADO" || data.padron_status === "NO_EMPADRONADO") {
+                            alert("🛑 [RENIEC PADRÓN] RECHAZADO: DNI no empadronado en el padrón electoral oficial.");
+                        } else if (data.padronStatus === "INHABILITADO" || data.padron_status === "INHABILITADO") {
+                            alert("🛑 [RENIEC PADRÓN] RECHAZADO: Ciudadano inhabilitado o fallecido.");
+                        } else {
+                            alert("Autenticación fallida");
+                        }
+                    }
+                } catch (e) { 
+                    alert("Error de conexión. Active el modo 'Fuera de Línea' si está en zona sin red."); 
+                }
+                setLoading(false);
+            };
+
+            return (
+                <div className="h-screen flex flex-col items-center justify-center p-6 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-950/10 via-transparent to-transparent">
+                    <div className="mb-8 text-center">
+                        <div className="text-blue-500 text-6xl mb-4 flex justify-center">🛡️</div>
+                        <h1 className="text-5xl font-black tracking-tighter mb-2">{t.title} <span className="text-sm font-semibold px-2 py-0.5 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-full">GOVSEC</span></h1>
+                        <p className="text-gray-500 uppercase tracking-widest text-[10px]">{t.subtitle}</p>
+                    </div>
+                    <div className="glass p-10 rounded-[2.5rem] w-full max-w-md border-white/5">
+                        <h2 className="text-center font-bold text-blue-400 mb-8 uppercase tracking-widest text-xs">{t.dni_label}</h2>
+                        <input 
+                            type="text" 
+                            maxLength="8"
+                            placeholder={t.dni_placeholder}
+                            className="w-full bg-black/50 border border-white/10 rounded-2xl p-4 text-center text-3xl font-bold mb-6 focus:outline-none focus:border-blue-500 transition-all text-white font-mono"
+                            value={dni}
+                            onChange={(e) => setDni(e.target.value.replace(/\D/g,''))}
+                        />
+                        <button 
+                            onClick={startLogin}
+                            disabled={loading}
+                            className="w-full btn-primary p-5 rounded-2xl font-bold text-base flex justify-center items-center tracking-wider text-white"
+                        >
+                            {loading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : t.btn_login}
+                        </button>
+                    </div>
+                    <p className="mt-12 text-white/20 text-[9px] font-mono">VVPAT + HSM + CONSENSUS v3.0</p>
+                    
+                    {showScan && <BiometricModal lang={lang} onComplete={handleLogin} onCancel={() => setShowScan(false)} />}
+                </div>
+            );
+        };
+
+        const VotingScreen = ({ lang, token, biometricHash, onVote, isOnline }) => {
             const candidates = [
                 { id: 'C-01', name: 'Innovación Digital', icon: '🚀' },
                 { id: 'C-02', name: 'Fuerza Ciudadana', icon: '⚖️' },
@@ -81,28 +262,80 @@
             ];
 
             const [confirming, setConfirming] = useState(null);
+            const [casting, setCasting] = useState(false);
+            const t = TRANSLATIONS[lang];
 
-            const castVote = async (id) => {
+            const castVote = async (candidato) => {
+                setCasting(true);
+                const randomSerial = "VVPAT-" + Math.floor(10000 + Math.random() * 90000);
+                
+                if (!isOnline) {
+                    // MODO OFFLINE
+                    const offlineVote = {
+                        id: "off_" + Math.random().toString(36).substring(2),
+                        candidate_id: candidato.id,
+                        hash: "off_hash_" + Math.random().toString(36).substring(2),
+                        previous_hash: "offline_prev_hash",
+                        signature: "off_sig_" + Math.random().toString(36).substring(2),
+                        timestamp: Math.floor(Date.now() / 1000),
+                        biometric_verified: "OFFLINE_MATCH",
+                        vvpat_serial: randomSerial,
+                        hsm_signed: false,
+                        offline_mode: true,
+                        language_code: lang,
+                        consensus_quorum: "OFFLINE_LOCAL"
+                    };
+                    
+                    const savedVotes = JSON.parse(localStorage.getItem("sevisa_offline_votes") || "[]");
+                    savedVotes.push(offlineVote);
+                    localStorage.setItem("sevisa_offline_votes", JSON.stringify(savedVotes));
+
+                    setTimeout(() => {
+                        setCasting(false);
+                        onVote(candidato.name, randomSerial, offlineVote.hash, true);
+                    }, 1000);
+                    return;
+                }
+
                 try {
-                    await fetch('http://localhost:8080/vote', {
+                    const res = await fetch('http://localhost:8080/vote', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ candidate_id: id, token: token })
+                        body: JSON.stringify({ 
+                            candidate_id: candidato.id, 
+                            token: token,
+                            biometric_verified: "RENIEC_FACE_MATCH_99.8",
+                            vvpat_serial: randomSerial,
+                            hsm_signed: true,
+                            offline_mode: false,
+                            language_code: lang
+                        })
                     });
-                    onVote();
-                } catch (e) { alert("Error al emitir voto"); }
+                    const data = await res.json();
+                    if (data.success) {
+                        onVote(candidato.name, randomSerial, data.receiptHash, false);
+                    } else {
+                        alert("Error al emitir el voto.");
+                    }
+                } catch (e) { 
+                    alert("Error en la conexión con el servidor de votación."); 
+                }
+                setCasting(false);
             };
 
             return (
                 <div className="h-screen p-10 flex flex-col">
-                    <header className="flex justify-between items-center mb-10">
-                        <div className="font-black text-2xl tracking-tighter">SEVISA <span className="text-blue-500">2026</span></div>
-                        <div className="text-xs bg-white/5 px-4 py-2 rounded-full border border-white/10">SESIÓN SEGURA ACTIVA</div>
+                    <header className="flex justify-between items-center mb-8">
+                        <div className="font-black text-2xl tracking-tighter">SEVISA <span className="text-blue-500">3.0</span></div>
+                        <div className="flex items-center gap-2 bg-blue-500/10 text-blue-400 text-xs px-4 py-2 rounded-full border border-blue-500/25">
+                            <div className="w-1.5 h-1.5 bg-blue-400 rounded-full animate-ping"></div>
+                            {t.status_active}
+                        </div>
                     </header>
-                    <h1 className="text-3xl font-bold mb-10 text-center uppercase tracking-tight">Seleccione su Candidato</h1>
-                    <div className="grid grid-cols-2 gap-8 flex-1">
+                    <h1 className="text-3xl font-bold mb-8 text-center uppercase tracking-tight">{t.vote_title}</h1>
+                    <div className="grid grid-cols-2 gap-6 flex-1 max-h-[70%]">
                         {candidates.map(c => (
-                            <div key={c.id} onClick={() => setConfirming(c)} className="glass card-candidate rounded-[2rem] flex flex-col items-center justify-center p-8">
+                            <div key={c.id} onClick={() => !casting && setConfirming(c)} className="glass card-candidate rounded-3xl flex flex-col items-center justify-center p-6 border-white/5">
                                 <span className="text-6xl mb-4">{c.icon}</span>
                                 <h3 className="text-xl font-bold">{c.name}</h3>
                                 <p className="text-blue-400 font-bold text-xs mt-2">{c.id}</p>
@@ -111,14 +344,18 @@
                     </div>
 
                     {confirming && (
-                        <div className="fixed inset-0 bg-black/80 backdrop-blur-md flex items-center justify-center p-6 z-50">
-                            <div className="glass p-10 rounded-[3rem] w-full max-w-lg text-center animate-in zoom-in-95 duration-300">
+                        <div className="fixed inset-0 bg-black/95 backdrop-blur-md flex items-center justify-center p-6 z-50">
+                            <div className="glass p-10 rounded-[2.5rem] w-full max-w-lg text-center border-white/5 animate-in zoom-in-95 duration-300">
                                 <div className="text-7xl mb-6">{confirming.icon}</div>
-                                <h2 className="text-3xl font-black mb-2">¿Confirmar Voto?</h2>
-                                <p className="text-gray-400 mb-10">Usted ha seleccionado a <span className="text-white font-bold">{confirming.name}</span>. Esta acción es irreversible y será firmada digitalmente.</p>
+                                <h2 className="text-2xl font-black mb-2">{t.btn_confirm}</h2>
+                                <p className="text-sm text-gray-400 mb-8 leading-relaxed">
+                                    {t.confirm_desc.replace("{name}", confirming.name)}
+                                </p>
                                 <div className="flex gap-4">
-                                    <button onClick={() => setConfirming(null)} className="flex-1 p-5 rounded-2xl bg-white/5 hover:bg-white/10 font-bold">CANCELAR</button>
-                                    <button onClick={() => castVote(confirming.id)} className="flex-1 p-5 rounded-2xl btn-primary font-bold">CONFIRMAR VOTO</button>
+                                    <button onClick={() => setConfirming(null)} disabled={casting} className="flex-1 p-4 rounded-xl bg-white/5 hover:bg-white/10 font-bold transition-all text-sm">{t.btn_cancel}</button>
+                                    <button onClick={() => { setConfirming(null); castVote(confirming); }} disabled={casting} className="flex-1 p-4 rounded-xl btn-primary font-bold text-sm text-white flex justify-center items-center">
+                                        {casting ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : t.btn_confirm_action}
+                                    </button>
                                 </div>
                             </div>
                         </div>
@@ -127,22 +364,154 @@
             );
         };
 
-        const SuccessScreen = () => (
-            <div className="h-screen flex flex-col items-center justify-center p-6 text-center">
-                <div className="text-green-500 text-8xl mb-8 animate-bounce">✅</div>
-                <h1 className="text-5xl font-black mb-4">VOTO REGISTRADO</h1>
-                <p className="text-gray-400 max-w-md mx-auto mb-12 text-lg">Su sufragio ha sido cifrado, encadenado y enviado al sistema de auditoría nacional exitosamente.</p>
-                <button onClick={() => window.location.reload()} className="btn-primary px-12 py-5 rounded-2xl font-bold text-xl">FINALIZAR SESIÓN</button>
-            </div>
-        );
+        const SuccessScreen = ({ lang, candidate, vvpatSerial, hash, isOffline }) => {
+            const t = TRANSLATIONS[lang];
+            return (
+                <div className="h-screen flex flex-col items-center justify-center p-6 text-center bg-black relative">
+                    {/* VVPAT ticket */}
+                    <div className="absolute top-10 w-full flex justify-center z-40 pointer-events-none">
+                        <div className="bg-white text-black p-6 rounded-b-xl shadow-2xl border-x-4 border-dashed border-gray-300 w-80 text-left font-mono text-xs ticket-animation">
+                            <div className="text-center font-bold border-b border-black pb-2 mb-2">
+                                🏛️ ESTADO DEL PERÚ<br/>
+                                {t.vvpat_title}
+                            </div>
+                            <p className="mb-1"><span className="font-bold">Elección:</span> Generales 2026</p>
+                            <p className="mb-1"><span className="font-bold">Serie:</span> {vvpatSerial}</p>
+                            <p className="mb-1"><span className="font-bold">Idioma:</span> {lang.toUpperCase()}</p>
+                            <p className="mb-1"><span className="font-bold">Opción:</span> {candidate}</p>
+                            <p className="mb-3 truncate"><span className="font-bold">Hash:</span> {hash}</p>
+                            <div className="border-t border-black pt-2 text-[9px] text-center text-gray-600 leading-normal">
+                                {t.vvpat_desc}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="text-green-500 text-7xl mb-6 mt-40">✅</div>
+                    <h1 className="text-4xl font-black mb-2 text-white">{t.success_title}</h1>
+                    <p className="text-sm text-gray-400 max-w-md mx-auto mb-8">
+                        {isOffline ? t.success_offline_desc : t.success_desc}
+                    </p>
+                    
+                    <div className="glass p-5 rounded-2xl w-full max-w-sm mb-10 text-left border-white/5">
+                        <p className="text-xs text-gray-500 mb-1">{t.audit_code}</p>
+                        <p className="font-mono text-xs text-blue-400 truncate">{hash}</p>
+                    </div>
+
+                    <button onClick={() => window.location.reload()} className="btn-primary px-10 py-4 rounded-xl font-bold text-sm tracking-widest text-white">
+                        {t.btn_finish}
+                    </button>
+                </div>
+            );
+        };
 
         const App = () => {
             const [view, setView] = useState("auth");
+            const [lang, setLang] = useState("es"); // Idioma: es, qu, ay
             const [token, setToken] = useState(null);
+            const [biometricHash, setBiometricHash] = useState(null);
+            const [candidate, setCandidate] = useState("");
+            const [vvpatSerial, setVvpatSerial] = useState("");
+            const [hash, setHash] = useState("");
+            const [isOffline, setIsOffline] = useState(false);
+            const [offlineVotesCount, setOfflineVotesCount] = useState(0);
+            const [syncing, setSyncing] = useState(false);
 
-            if (view === "auth") return <AuthScreen onLogin={(t) => { setToken(t); setView("voting"); }} />;
-            if (view === "voting") return <VotingScreen token={token} onVote={() => setView("success")} />;
-            return <SuccessScreen />;
+            useEffect(() => {
+                const saved = JSON.parse(localStorage.getItem("sevisa_offline_votes") || "[]");
+                setOfflineVotesCount(saved.length);
+            }, []);
+
+            const syncOfflineVotes = async () => {
+                if (offlineVotesCount === 0 || syncing) return;
+                setSyncing(true);
+                const saved = JSON.parse(localStorage.getItem("sevisa_offline_votes") || "[]");
+                
+                let successCount = 0;
+                for (let vote of saved) {
+                    try {
+                        const res = await fetch('http://localhost:8080/vote', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ 
+                                candidate_id: vote.candidate_id, 
+                                token: "offline_synced_token",
+                                biometric_verified: "OFFLINE_SYNCED_RENIEC",
+                                vvpat_serial: vote.vvpat_serial,
+                                hsm_signed: true,
+                                offline_mode: true,
+                                language_code: vote.language_code
+                            })
+                        });
+                        const data = await res.json();
+                        if (data.success) successCount++;
+                    } catch (e) {
+                        console.error("Sync failed", vote.id);
+                    }
+                }
+                
+                if (successCount === saved.length) {
+                    localStorage.removeItem("sevisa_offline_votes");
+                    setOfflineVotesCount(0);
+                    alert(`✅ Sincronización exitosa: ${successCount} votos offline subidos al servidor central con firmas de consorcio.`);
+                } else {
+                    alert(`⚠️ Sincronización incompleta: Se subieron ${successCount} de ${saved.length} votos. Reintente.`);
+                }
+                setSyncing(false);
+            };
+
+            const handleLogin = (t, bio) => {
+                setToken(t);
+                setBiometricHash(bio);
+                setView("voting");
+            };
+
+            const handleVote = (candidateName, serial, receiptHash, offlineFlag) => {
+                setCandidate(candidateName);
+                setVvpatSerial(serial);
+                setHash(receiptHash);
+                setIsOffline(offlineFlag);
+                if (offlineFlag) {
+                    setOfflineVotesCount(prev => prev + 1);
+                }
+                setView("success");
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col justify-between">
+                    {/* Barra de idioma y control administrativo */}
+                    <div className="absolute top-4 left-4 z-50 flex items-center gap-2 bg-black/60 px-4 py-2 rounded-full border border-white/5 text-[11px]">
+                        <span className="text-gray-500 font-mono">IDIOMA / KILLA:</span>
+                        <button onClick={() => setLang("es")} className={`px-2 py-0.5 rounded font-bold ${lang === 'es' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}`}>ES</button>
+                        <button onClick={() => setLang("qu")} className={`px-2 py-0.5 rounded font-bold ${lang === 'qu' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}`}>QU</button>
+                        <button onClick={() => setLang("ay")} className={`px-2 py-0.5 rounded font-bold ${lang === 'ay' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-white'}`}>AY</button>
+                    </div>
+
+                    <div className="absolute top-4 right-4 z-50 flex items-center gap-3 bg-black/60 px-4 py-2 rounded-full border border-white/5 text-[11px] font-mono">
+                        {offlineVotesCount > 0 && (
+                            <button 
+                                onClick={syncOfflineVotes}
+                                disabled={syncing || !isOffline}
+                                className={`px-2.5 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 font-bold transition-all ${syncing ? 'animate-pulse' : ''}`}
+                            >
+                                {syncing ? "Subiendo..." : `Sincronizar ${offlineVotesCount} Votos`}
+                            </button>
+                        )}
+                        <span className="text-gray-500">RED:</span>
+                        <button 
+                            onClick={() => setIsOffline(prev => !prev)} 
+                            className={`px-3 py-1 rounded font-bold transition-all uppercase ${isOffline ? 'bg-red-500/15 text-red-500 border border-red-500/20' : 'bg-green-500/15 text-green-500 border border-green-500/20'}`}
+                        >
+                            {isOffline ? "🔌 Offline" : "🌐 Online"}
+                        </button>
+                    </div>
+
+                    <div className="flex-1">
+                        {view === "auth" && <AuthScreen lang={lang} onLogin={handleLogin} isOnline={!isOffline} />}
+                        {view === "voting" && <VotingScreen lang={lang} token={token} biometricHash={biometricHash} onVote={handleVote} isOnline={!isOffline} />}
+                        {view === "success" && <SuccessScreen lang={lang} candidate={candidate} vvpatSerial={vvpatSerial} hash={hash} isOffline={isOffline} />}
+                    </div>
+                </div>
+            );
         };
 
         const root = ReactDOM.createRoot(document.getElementById('root'));
